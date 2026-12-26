@@ -1,0 +1,52 @@
+{
+  "name": "cfdash",
+  "version": "0.1.0",
+  "description": "Minimal Redash-like SQL dashboard on Cloudflare Workers with Cloudflare Access auth, BigQuery via OIDC federated credentials, and Cloudflare Logs SQL queries.",
+  "type": "module",
+  "license": "MIT",
+  "author": "stakme",
+  "homepage": "https://github.com/stakme/cfdash#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stakme/cfdash.git"
+  },
+  "bugs": {
+    "url": "https://github.com/stakme/cfdash/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "cfdash": "bin/cfdash.js"
+  },
+  "exports": {
+    ".": {
+      "workerd": "./src/worker-entry.js",
+      "default": "./src/node-entry.js"
+    },
+    "./worker": "./src/worker-entry.js"
+  },
+  "scripts": {
+    "preview": "node ./bin/cfdash.js preview",
+    "test": "node --test test/*.test.js",
+    "check": "node ./scripts/check-syntax.js"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "cloudflare-access",
+    "bigquery",
+    "oidc",
+    "dashboard",
+    "redash",
+    "sql",
+    "analytics",
+    "durable-objects",
+    "zero-dependency"
+  ]
+}
