@@ -55,6 +55,7 @@ Commands:
     --gcp-project <id>     Default BigQuery GCP project ID
     --gcp-location <loc>   Default BigQuery location (e.g. US, asia-northeast1)
     --gcp-provider <res>   Full WIF provider resource name
+    --gcp-service-account  Optional SA email for WIF impersonation (55m token cache)
     --team-domain <url>    Cloudflare Access team domain (https://<team>.cloudflareaccess.com)
     --access-aud <aud>     Cloudflare Access Application Audience (AUD) tag
     --allowed-emails <csv> Optional comma-separated email allowlist
@@ -70,6 +71,7 @@ Commands:
     --gcp-project-number   Numeric GCP project number
     --pool <id>            WIF pool ID (default: workers)
     --provider <id>        WIF provider ID (default: cloudflare)
+    --gcp-service-account  Optional SA email for WIF impersonation
     --dataset <id>         Optional BigQuery dataset ID for roles/bigquery.dataViewer
 `);
 }
@@ -80,6 +82,7 @@ function runInit(positionals, flags) {
   const gcpProject = flags["gcp-project"] || "";
   const gcpLocation = flags["gcp-location"] || "";
   const gcpProvider = flags["gcp-provider"] || "";
+  const gcpServiceAccount = flags["gcp-service-account"] || "";
   const teamDomain = flags["team-domain"] || "https://your-team.cloudflareaccess.com";
   const accessAud = flags["access-aud"] || "REPLACE_WITH_ACCESS_AUD";
   const allowedEmails = flags["allowed-emails"] || "";
@@ -139,14 +142,20 @@ function runInit(positionals, flags) {
   ];
 
   if (gcpProvider) {
+    const cred = {
+      binding: "GCP",
+      provider: "gcp",
+      workload_identity_provider: gcpProvider,
+    };
+    if (gcpServiceAccount) {
+      cred.service_account = gcpServiceAccount;
+      cred.scopes = [
+        "https://www.googleapis.com/auth/bigquery",
+        "https://www.googleapis.com/auth/devstorage.read_only",
+      ];
+    }
     wranglerLines.push(
-      '  "federated_credentials": [',
-      "    {",
-      '      "binding": "GCP",',
-      '      "provider": "gcp",',
-      `      "workload_identity_provider": ${JSON.stringify(gcpProvider)}`,
-      "    }",
-      "  ],",
+      `  "federated_credentials": ${JSON.stringify([cred], null, 2).replace(/\n/g, "\n  ")},`,
     );
   } else {
     wranglerLines.push(
@@ -200,14 +209,16 @@ function runPrintGcpWif(flags) {
   const projectNumber = flags["gcp-project-number"] || "<GCP_PROJECT_NUMBER>";
   const poolId = flags.pool || "workers";
   const providerId = flags.provider || "cloudflare";
+  const serviceAccount = flags["gcp-service-account"] || "";
   const dataset = flags.dataset || "";
 
-  const principal = `principal://iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/subject/worker:${workerId}`;
+  const workerPrincipal = `principal://iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/subject/worker:${workerId}`;
+  const iamMember = serviceAccount ? `serviceAccount:${serviceAccount}` : workerPrincipal;
   const providerResource = `projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/providers/${providerId}`;
 
   const lines = [
     "# 1. Enable required APIs (if not already enabled)",
-    `gcloud services enable iam.googleapis.com sts.googleapis.com bigquery.googleapis.com --project="${projectId}" --quiet`,
+    `gcloud services enable iam.googleapis.com sts.googleapis.com${serviceAccount ? " iamcredentials.googleapis.com" : ""} bigquery.googleapis.com --project="${projectId}" --quiet`,
     "",
     "# 2. Create Workload Identity Pool",
     `gcloud iam workload-identity-pools create "${poolId}" \\`,
@@ -226,47 +237,64 @@ function runPrintGcpWif(flags) {
     '  --attribute-mapping="google.subject=assertion.sub" \\',
     `  --attribute-condition="assertion.sub == 'worker:${workerId}' && assertion.execution == 'deployed'" \\`,
     "  --quiet",
-    "",
-    "# 4. Grant BigQuery job creation permission to the Worker principal",
-    `gcloud projects add-iam-policy-binding "${projectId}" \\`,
-    `  --member="${principal}" \\`,
-    '  --role="roles/bigquery.jobUser" \\',
-    "  --quiet",
   ];
 
+  if (serviceAccount) {
+    lines.push(
+      "",
+      "# 4. Allow the deployed Worker identity to impersonate the service account",
+      `gcloud iam service-accounts add-iam-policy-binding "${serviceAccount}" \\`,
+      `  --project="${projectId}" \\`,
+      '  --role="roles/iam.workloadIdentityUser" \\',
+      `  --member="${workerPrincipal}" \\`,
+      "  --quiet",
+    );
+  }
+
+  lines.push(
+    "",
+    `# ${serviceAccount ? 5 : 4}. Grant BigQuery job creation permission`,
+    `gcloud projects add-iam-policy-binding "${projectId}" \\`,
+    `  --member="${iamMember}" \\`,
+    '  --role="roles/bigquery.jobUser" \\',
+    "  --quiet",
+  );
+
+  const stepNum = serviceAccount ? 6 : 5;
   if (dataset) {
     lines.push(
       "",
-      `# 5. Grant read-only access to BigQuery dataset ${dataset}`,
+      `# ${stepNum}. Grant read-only access to BigQuery dataset ${dataset}`,
       `bq add-iam-policy-binding \\`,
-      `  --member="${principal}" \\`,
+      `  --member="${iamMember}" \\`,
       '  --role="roles/bigquery.dataViewer" \\',
       `  "${projectId}:${dataset}"`,
     );
   } else {
     lines.push(
       "",
-      "# 5. Grant read-only access to the target BigQuery dataset (and GCS bucket if querying external tables)",
-      `# bq add-iam-policy-binding --member="${principal}" --role="roles/bigquery.dataViewer" "${projectId}:<DATASET_ID>"`,
+      `# ${stepNum}. Grant read-only access to the target BigQuery dataset (and GCS bucket if querying external tables)`,
+      `# bq add-iam-policy-binding --member="${iamMember}" --role="roles/bigquery.dataViewer" "${projectId}:<DATASET_ID>"`,
     );
+  }
+
+  const cred = {
+    binding: "GCP",
+    provider: "gcp",
+    workload_identity_provider: providerResource,
+  };
+  if (serviceAccount) {
+    cred.service_account = serviceAccount;
+    cred.scopes = [
+      "https://www.googleapis.com/auth/bigquery",
+      "https://www.googleapis.com/auth/devstorage.read_only",
+    ];
   }
 
   lines.push(
     "",
-    "# 6. Add this binding to wrangler.jsonc:",
-    JSON.stringify(
-      {
-        federated_credentials: [
-          {
-            binding: "GCP",
-            provider: "gcp",
-            workload_identity_provider: providerResource,
-          },
-        ],
-      },
-      null,
-      2,
-    ),
+    `# ${stepNum + 1}. Add this binding to wrangler.jsonc:`,
+    JSON.stringify({ federated_credentials: [cred] }, null, 2),
   );
 
   console.log(lines.join("\n"));

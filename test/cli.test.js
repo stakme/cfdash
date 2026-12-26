@@ -19,7 +19,19 @@ describe("cfdash CLI", () => {
     try {
       execFileSync(
         process.execPath,
-        [cliPath, "init", tmp, "--name", "demo-dash", "--gcp-project", "my-gcp-project"],
+        [
+          cliPath,
+          "init",
+          tmp,
+          "--name",
+          "demo-dash",
+          "--gcp-project",
+          "my-gcp-project",
+          "--gcp-provider",
+          "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/cloudflare",
+          "--gcp-service-account",
+          "reader@my-gcp-project.iam.gserviceaccount.com",
+        ],
         { encoding: "utf8" },
       );
       const wrangler = fs.readFileSync(path.join(tmp, "wrangler.jsonc"), "utf8");
@@ -30,6 +42,7 @@ describe("cfdash CLI", () => {
       assert.ok(wrangler.includes('"new_sqlite_classes": ["CfdashStore"]'));
       assert.ok(wrangler.includes('"binding": "ANALYTICS_SQL"'));
       assert.ok(wrangler.includes('"CFDASH_GCP_PROJECT": "my-gcp-project"'));
+      assert.ok(wrangler.includes('"service_account": "reader@my-gcp-project.iam.gserviceaccount.com"'));
       assert.ok(entry.includes('export { CfdashStore, default } from "cfdash/worker";'));
       assert.equal(pkg.dependencies.cfdash, `^${CFDASH_VERSION}`);
     } finally {
@@ -51,6 +64,8 @@ describe("cfdash CLI", () => {
         "my-gcp-project",
         "--gcp-project-number",
         "123456789012",
+        "--gcp-service-account",
+        "reader@my-gcp-project.iam.gserviceaccount.com",
         "--dataset",
         "my_dataset",
       ],
@@ -58,6 +73,8 @@ describe("cfdash CLI", () => {
     );
     assert.ok(out.includes("https://oidc.cloudflare.com/accounts/00000000000000000000000000000000/federated"));
     assert.ok(out.includes("assertion.sub == 'worker:worker-abc123' && assertion.execution == 'deployed'"));
+    assert.ok(out.includes("roles/iam.workloadIdentityUser"));
+    assert.ok(out.includes("reader@my-gcp-project.iam.gserviceaccount.com"));
     assert.ok(out.includes("roles/bigquery.jobUser"));
     assert.ok(out.includes("roles/bigquery.dataViewer"));
     assert.ok(out.includes("my-gcp-project:my_dataset"));
