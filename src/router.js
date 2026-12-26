@@ -10,10 +10,8 @@ import {
   getCloudflareSchema,
 } from "./datasources/cloudflare-sql.js";
 import { extractParameterNames } from "./sql/parameters.js";
-import { APP_JS } from "./ui/app-js.js";
-import { CHARTS_JS } from "./ui/charts-js.js";
+import { APP_JS, STYLES_CSS } from "./ui/generated-assets.js";
 import { INDEX_HTML } from "./ui/index-html.js";
-import { STYLES_CSS } from "./ui/styles-css.js";
 import { CFDASH_SERVICE, CFDASH_VERSION } from "./version.js";
 
 function jsonResponse(body, status = 200, options = {}) {
@@ -110,9 +108,6 @@ export function createCfdashWorker(workerOptions = {}) {
         }
         if (path === "/assets/styles.css") {
           return assetResponse(STYLES_CSS, "text/css; charset=utf-8");
-        }
-        if (path === "/assets/charts.js") {
-          return assetResponse(CHARTS_JS, "text/javascript; charset=utf-8");
         }
         if (path === "/assets/app.js") {
           return assetResponse(APP_JS, "text/javascript; charset=utf-8");

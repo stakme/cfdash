@@ -2,8 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { APP_JS } from "../src/ui/app-js.js";
-import { CHARTS_JS } from "../src/ui/charts-js.js";
+import { APP_JS } from "../src/ui/generated-assets.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -29,17 +28,14 @@ for (const file of files) {
   execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
 }
 
-// Verify embedded frontend ES modules also parse cleanly.
+// Verify bundled frontend ES module also parses cleanly.
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfdash-syntax-"));
 try {
-  const chartsFile = path.join(tmpDir, "charts.mjs");
   const appFile = path.join(tmpDir, "app.mjs");
-  fs.writeFileSync(chartsFile, CHARTS_JS);
   fs.writeFileSync(appFile, APP_JS);
-  execFileSync(process.execPath, ["--check", chartsFile], { stdio: "inherit" });
   execFileSync(process.execPath, ["--check", appFile], { stdio: "inherit" });
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
-console.log(`Syntax OK (${files.length} files + 2 embedded UI modules)`);
+console.log(`Syntax OK (${files.length} files + bundled UI module)`);

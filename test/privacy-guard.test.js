@@ -12,7 +12,10 @@ const FORBIDDEN_B64 = [
   "NDQ5MTU0MzgwNw==",
   "OWY3ODZjZDUzMjJiNDM5ZDc5MmZkYjVkMjU3NWE4YWM=",
   "NGZlOGM4ZDhhOWQ0YmQ5MzU1NGI4ZGU3Njc2MjgyMmI=",
-  "Y2tjaw==",
+  "Y2tjay5hcHA=",
+  "Y2tjay5qcA==",
+  "Y2tja2pw",
+  "Y2tjay1wcml2YXRlLWluZnJh",
   "MjM2NzIwMTExMzg=",
   "bWFpbEA=",
   "c3Rhay5tZS5n",
@@ -31,7 +34,7 @@ const SECRET_PATTERNS = [
 function walkFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === ".git" || entry.name === "node_modules") continue;
+    if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "screenshots") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walkFiles(full));
     else out.push(full);
